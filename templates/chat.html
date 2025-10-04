@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chatbot — Tailwind UI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class'
+    }
+  </script>
+  <style>
+    .messages::-webkit-scrollbar { height: 8px; }
+    .messages::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-gradient-to-b from-slate-50 to-white dark:from-gray-800 dark:to-gray-900 min-h-screen flex items-center justify-center p-6 transition-colors duration-300">
+  <div class="max-w-3xl w-full bg-white dark:bg-gray-800 shadow-2xl rounded-2xl overflow-hidden flex flex-col h-[80vh] transition-colors duration-300">
+    
+    <!-- Header -->
+    <header class="flex items-center gap-4 p-4 border-b border-gray-200 dark:border-gray-700">
+      <div class="w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 to-pink-500 flex items-center justify-center text-white font-bold text-lg">AI</div>
+      <div class="flex-1">
+        <h1 class="text-lg font-semibold dark:text-white">My Chatbot</h1>
+        <p class="text-sm text-slate-500 dark:text-gray-300">Ask anything — friendly UI.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="clearBtn" class="text-sm px-3 py-1 rounded-md border hover:bg-slate-50 dark:hover:bg-gray-700 transition">Clear</button>
+        <button id="themeBtn" class="text-sm px-3 py-1 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 transition">Theme</button>
+      </div>
+    </header>
+
+    <!-- Messages -->
+    <main class="flex-1 overflow-hidden p-4 flex flex-col">
+      <div id="messages" class="messages flex-1 overflow-y-auto space-y-4 pb-4 scroll-smooth">
+        <div class="flex justify-start">
+          <div class="bg-slate-100 dark:bg-gray-700 text-slate-800 dark:text-gray-200 px-4 py-2 rounded-xl max-w-[70%] shadow-sm transition-colors duration-300">
+            Hello! How can I help you today?
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat Form -->
+      <form id="chatForm" class="mt-4 flex gap-3 items-center">
+        <input id="input" autocomplete="off" type="text" placeholder="Type your question..." class="flex-1 px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:bg-gray-700 dark:text-gray-200 transition-colors duration-300" />
+
+        <input id="imageInput" type="file" accept="image/*" style="display:none" />
+        <button type="button" id="addImageBtn" class="flex items-center justify-center w-12 h-12 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 transition-all duration-200 text-2xl font-bold">+</button>
+        <button type="submit" class="px-4 py-3 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition">Send</button>
+      </form>
+
+      <div class="text-xs text-slate-400 dark:text-gray-300 mt-2">Note: This UI posts JSON to <code>/api/chat</code>. Change endpoint as needed.</div>
+    </main>
+  </div>
+
+  <script>
+    const chatForm = document.getElementById('chatForm');
+    const input = document.getElementById('input');
+    const imageInput = document.getElementById('imageInput');
+    const addImageBtn = document.getElementById('addImageBtn');
+    const messagesEl = document.getElementById('messages');
+
+    let selectedImageData = null;
+
+    // Open file dialog
+    addImageBtn.addEventListener('click', () => {
+      imageInput.click();
+    });
+
+    // Store selected image (Base64)
+    imageInput.addEventListener('change', () => {
+      if (imageInput.files && imageInput.files[0]) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          selectedImageData = e.target.result;
+        };
+        reader.readAsDataURL(imageInput.files[0]);
+      }
+    });
+
+    // Append messages
+    function appendMessage(text, from='bot', imgData=null) {
+      const wrapper = document.createElement('div');
+      wrapper.className = from === 'user' ? 'flex justify-end' : 'flex justify-start';
+
+      const bubble = document.createElement('div');
+      bubble.className = from === 'user'
+          ? 'bg-indigo-600 text-white px-4 py-2 rounded-xl max-w-[70%] shadow transition-colors duration-300'
+          : 'bg-slate-100 dark:bg-gray-700 text-slate-800 dark:text-gray-200 px-4 py-2 rounded-xl max-w-[70%] shadow-sm transition-colors duration-300';
+
+      if (imgData) {
+        const img = document.createElement('img');
+        img.src = imgData;
+        img.className = "rounded-lg max-w-xs mt-1";
+        bubble.appendChild(img);
+      }
+
+      if (text) {
+        const textEl = document.createElement('div');
+        textEl.textContent = text;
+        if (imgData) textEl.className = "mt-1";
+        bubble.appendChild(textEl);
+      }
+
+      wrapper.appendChild(bubble);
+      messagesEl.appendChild(wrapper);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    // Send message
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text && !selectedImageData) return;
+
+      appendMessage(text, 'user', selectedImageData);
+
+      input.value = '';
+      imageInput.value = '';
+      const payload = { message: text, image_url: selectedImageData };
+      selectedImageData = null;
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        appendMessage(data.reply, 'bot');
+      } catch (err) {
+        appendMessage('Error connecting to server.', 'bot');
+        console.error(err);
+      }
+    });
+
+    // Clear chat
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      messagesEl.innerHTML = '';
+    });
+
+    // Theme toggle
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+    });
+  </script>
+</body>
+</html>
